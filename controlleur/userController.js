@@ -1,6 +1,7 @@
 
 const User = require("../model/User");
 const Lesson = require("../model/Lesson");
+const pushNotificationService = require("../services/pushNotificationService");
 
 const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 const LEVEL_EXAM_ANSWER_KEYS = {
@@ -218,6 +219,7 @@ exports.deleteUserByAdmin = async (req, res, next) => {
 exports.updateProgress = async (req, res, next) => {
   try {
     const { xpPoints, gems, studiedMinutes, lessonId } = req.body;
+    let lessonWasAlreadyCompleted = false;
 
     const updates = {};
 
@@ -256,6 +258,11 @@ exports.updateProgress = async (req, res, next) => {
         });
       }
 
+      const currentUser = await User.findById(req.user.id).select("completedLessons");
+      if (!currentUser) {
+        return res.status(404).json({ message: "Utilisateur introuvable." });
+      }
+      lessonWasAlreadyCompleted = currentUser.completedLessons.includes(lessonId.trim());
       updates.$addToSet = {
         completedLessons: lessonId.trim(),
       };
@@ -287,6 +294,14 @@ exports.updateProgress = async (req, res, next) => {
       return res.status(404).json({
         message: "Utilisateur introuvable.",
       });
+    }
+
+    if (lessonId && !lessonWasAlreadyCompleted) {
+      void pushNotificationService.sendToUser(req.user.id, {
+        title: "Leçon terminée",
+        body: "Bravo ! Votre progression a été enregistrée.",
+        url: "/",
+      }).catch(error => console.error("Échec d’envoi de notification après validation de leçon.", error));
     }
 
     return res.status(200).json({

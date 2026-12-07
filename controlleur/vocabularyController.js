@@ -1,6 +1,45 @@
 
 const Vocabulary = require("../model/Vocabulary");
 const UserVocabularyProgress = require("../model/UserVocabularyProgress");
+const UserVocabulary = require("../model/UserVocabulary");
+const { randomUUID } = require("crypto");
+
+// GET /api/vocabulary/mine
+exports.getMyCustomVocabulary = async (req, res, next) => {
+  try {
+    const words = await UserVocabulary.find({ userId: req.user.id }).sort({
+      createdAt: -1,
+    });
+
+    return res.status(200).json({ vocabulary: words });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/vocabulary/mine
+exports.createMyCustomVocabulary = async (req, res, next) => {
+  try {
+    const word = await UserVocabulary.create({
+      _id: randomUUID(),
+      userId: req.user.id,
+      italian: req.body.italian,
+      french: req.body.french,
+      genderOrType: req.body.genderOrType,
+      level: req.body.level,
+      exampleItalian: req.body.exampleItalian,
+      exampleFrench: req.body.exampleFrench,
+      audioHint: req.body.audioHint,
+    });
+
+    return res.status(201).json({
+      message: "Mot ajouté à votre vocabulaire personnel.",
+      word,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 
 // GET /api/vocabulary?level=A1
 exports.getVocabulary = async (req, res, next) => {
@@ -134,6 +173,22 @@ exports.updateMyVocabularyProgress = async (req, res, next) => {
       return res.status(400).json({
         message: "srsBox doit être today, learning ou mastered.",
       });
+    }
+
+    const personalWord = await UserVocabulary.findOne({
+      _id: req.params.vocabularyId,
+      userId: req.user.id,
+    });
+
+    if (personalWord) {
+      const now = new Date();
+      const intervalDays = { today: 0, learning: 1, mastered: 7 }[srsBox];
+      personalWord.srsBox = srsBox;
+      personalWord.reviewCount += 1;
+      personalWord.lastReviewedAt = now;
+      personalWord.nextReviewAt = new Date(now.getTime() + intervalDays * 86400000);
+      await personalWord.save();
+      return res.status(200).json({ word: personalWord });
     }
 
     const vocabularyExists = await Vocabulary.exists({

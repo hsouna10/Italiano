@@ -4,7 +4,16 @@ require("dotenv").config();
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const dns = require("node:dns");
 const path = require("node:path");
+
+const mongoDnsServers = process.env.MONGO_DNS_SERVERS
+  ?.split(",")
+  .map(server => server.trim())
+  .filter(Boolean);
+if (mongoDnsServers?.length) {
+  dns.setServers(mongoDnsServers);
+}
 
 const errorMiddleware = require("./midelware/errorMiddleware");
 const notFoundMiddleware = require("./midelware/notFoundMiddleware");
@@ -60,6 +69,7 @@ app.use("/api/users", require("./router/userRoutes"));
 app.use("/api/lessons", require("./router/lessonRoutes"));
 app.use("/api/vocabulary", require("./router/vocabularyRoutes"));
 app.use("/api/ai", require("./router/aiRoutes"));
+app.use("/api/notifications", require("./router/notificationRoutes"));
 app.use("/api/content", require("./router/contentRoutes"));
 app.use(
   "/api/preferences",

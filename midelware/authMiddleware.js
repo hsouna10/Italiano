@@ -16,17 +16,21 @@ exports.protect = async (req, res, next) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id).select("+tokenVersion");
 
     if (!user) {
       return res.status(401).json({
         message: "Utilisateur introuvable.",
       });
     }
+    if ((decoded.ver || 0) !== (user.tokenVersion || 0)) {
+      return res.status(401).json({ message: "Session révoquée. Veuillez vous reconnecter." });
+    }
 
     req.user = {
       id: user._id.toString(),
       role: user.role,
+      italianLevel: user.italianLevel,
     };
 
     next();
@@ -51,5 +55,14 @@ exports.requireAdmin = (req, res, next) => {
     });
   }
 
+  next();
+};
+
+exports.requireAdminOrEditor = (req, res, next) => {
+  if (!["admin", "editor"].includes(req.user?.role)) {
+    return res.status(403).json({
+      message: "Accès réservé aux administrateurs et responsables.",
+    });
+  }
   next();
 };

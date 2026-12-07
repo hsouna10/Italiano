@@ -1,9 +1,10 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const multer = require("multer");
+const cloudinaryService = require("../services/cloudinaryService");
 
-const uploadDirectory = path.join(__dirname, "..", "uploads", "music");
 const allowedTypes = {
   ".aac": ["audio/aac", "audio/x-aac"],
   ".flac": ["audio/flac", "audio/x-flac"],
@@ -15,11 +16,9 @@ const allowedTypes = {
   ".weba": ["audio/webm"],
 };
 
-fs.mkdirSync(uploadDirectory, { recursive: true });
-
 const upload = multer({
   storage: multer.diskStorage({
-    destination: uploadDirectory,
+    destination: os.tmpdir(),
     filename: (req, file, callback) => {
       callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`);
     },
@@ -40,6 +39,12 @@ const upload = multer({
 });
 
 exports.uploadMiddleware = (req, res, next) => {
+  if (!cloudinaryService.isConfigured()) {
+    const error = new Error("Cloudinary n’est pas configuré. Renseignez CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY et CLOUDINARY_API_SECRET.");
+    error.statusCode = 503;
+    return next(error);
+  }
+
   upload.single("audio")(req, res, error => {
     if (error instanceof multer.MulterError) {
       error.statusCode = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
@@ -51,11 +56,21 @@ exports.uploadMiddleware = (req, res, next) => {
   });
 };
 
-exports.uploadMusic = (req, res) => {
+exports.uploadMusic = async (req, res, next) => {
   if (!req.file) {
     return res.status(400).json({ message: "Sélectionnez un fichier audio à envoyer." });
   }
 
-  const audioUrl = `${req.protocol}://${req.get("host")}/uploads/music/${req.file.filename}`;
-  return res.status(201).json({ audioUrl });
+  try {
+    const audioUrl = await cloudinaryService.uploadMedia(req.file, "music");
+    return res.status(201).json({ audioUrl });
+  } catch (error) {
+    error.statusCode = 502;
+    error.message = "Le téléversement du fichier audio vers Cloudinary a échoué.";
+    return next(error);
+  } finally {
+    await fs.promises.rm(req.file.path, { force: true }).catch(error => {
+      console.error("Impossible de supprimer le fichier audio temporaire.", error);
+    });
+  }
 };

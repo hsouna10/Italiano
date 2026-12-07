@@ -1,5 +1,6 @@
 
 const Lesson = require("../model/Lesson");
+const pushNotificationService = require("../services/pushNotificationService");
 
 // GET /api/lessons?level=A1
 exports.getLessons = async (req, res, next) => {
@@ -57,6 +58,11 @@ exports.getLessonById = async (req, res, next) => {
 exports.createLesson = async (req, res, next) => {
   try {
     const lesson = await Lesson.create(req.body);
+    void pushNotificationService.sendToAllStudents({
+      title: "Nouvelle leçon disponible",
+      body: `${lesson.titleFr || lesson.title} · niveau ${lesson.level}`,
+      url: "/",
+    }).catch(error => console.error("Échec d’envoi de notification après création de leçon.", error));
 
     return res.status(201).json({
       message: "Cours créé avec succès.",

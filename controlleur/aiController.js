@@ -91,6 +91,177 @@ const requireText = (value, field, res) => {
   return value.trim();
 };
 
+exports.generateReadingStory = async (req, res, next) => {
+  const { theme, characters, plot, level, length } = req.body || {};
+  const cleanTheme = requireText(theme, "Le thème", res);
+  if (!cleanTheme) return;
+  if (cleanTheme.length > 300) {
+    return res.status(400).json({ message: "Le thème ne peut pas dépasser 300 caractères." });
+  }
+  if (typeof level !== "string" || !["A1", "A2", "B1", "B2", "C1", "C2"].includes(level)) {
+    return res.status(400).json({ message: "Choisissez un niveau CECRL valide." });
+  }
+  if (!["courte", "moyenne", "longue"].includes(length)) {
+    return res.status(400).json({ message: "Choisissez une longueur d’histoire valide." });
+  }
+  if (characters !== undefined && (typeof characters !== "string" || characters.length > 500)) {
+    return res.status(400).json({ message: "Les personnages ne peuvent pas dépasser 500 caractères." });
+  }
+  if (plot !== undefined && (typeof plot !== "string" || plot.length > 1500)) {
+    return res.status(400).json({ message: "Le déroulement souhaité ne peut pas dépasser 1 500 caractères." });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({
+      message: "Gemini n’est pas configuré. Ajoutez GEMINI_API_KEY dans backend/.env puis redémarrez le backend.",
+    });
+  }
+
+  const targetWords = { courte: "120 à 180", moyenne: "250 à 350", longue: "450 à 600" }[length];
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: [
+                "Tu es un auteur et professeur d’italien. Crée une histoire pédagogique selon les choix de l’administrateur.",
+                `Écris le récit en italien naturel, adapté strictement au niveau CECRL ${level}.`,
+                `Longueur visée : ${targetWords} mots italiens.`,
+                "Structure le récit en 3 à 5 paragraphes cohérents, avec un début, un développement et une conclusion.",
+                "Fournis une traduction française fidèle, paragraphe par paragraphe, avec exactement le même nombre de paragraphes.",
+                "Ajoute un glossaire français de 8 à 12 mots ou expressions réellement présents dans le récit italien.",
+                "Ajoute exactement 3 questions de compréhension en italien, chacune avec 3 réponses possibles, un correctIndex entre 0 et 2, et une explication en français.",
+                "Respecte le thème, les personnages et le déroulement demandé. N’ajoute pas de personnages principaux non demandés.",
+                "Réponds uniquement en JSON valide, sans Markdown, avec exactement cette structure :",
+                JSON.stringify({
+                  title: "Titre en italien",
+                  titleFr: "Titre en français",
+                  category: "Thème",
+                  italianParagraphs: ["Paragraphe italien"],
+                  frenchParagraphs: ["Traduction française correspondante"],
+                  vocabularyGlossary: { parola: "mot" },
+                  comprehensionQuestions: [{
+                    question: "Domanda?",
+                    options: ["Risposta A", "Risposta B", "Risposta C"],
+                    correctIndex: 0,
+                    explanation: "Explication en français.",
+                  }],
+                }),
+                "",
+                `Niveau : ${level}`,
+                `Thème choisi : ${cleanTheme}`,
+                `Personnages souhaités : ${characters?.trim() || "À inventer de manière cohérente avec le thème"}`,
+                `Déroulement souhaité : ${plot?.trim() || "Inventer une intrigue simple et cohérente avec un début, un problème ou objectif, puis une conclusion"}`,
+              ].join("\n"),
+            }],
+          }],
+          generationConfig: {
+            temperature: 0.75,
+            maxOutputTokens: 8192,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(90000),
+      }
+    );
+
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(
+        response.status === 429
+          ? "Quota Gemini atteint ou requêtes trop fréquentes. Vérifiez votre quota et réessayez plus tard."
+          : "Gemini n’a pas pu créer l’histoire. Vérifiez la clé API, le modèle et la configuration Google AI Studio."
+      );
+      error.statusCode = response.status === 429 ? 429 : 502;
+      return next(error);
+    }
+
+    const generatedText = result?.candidates?.[0]?.content?.parts
+      ?.map(part => part.text)
+      .filter(Boolean)
+      .join("\n")
+      ?.replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+    if (!generatedText) {
+      const error = new Error("Gemini n’a renvoyé aucune histoire. Modifiez vos choix et réessayez.");
+      error.statusCode = 502;
+      return next(error);
+    }
+
+    let story;
+    try {
+      story = JSON.parse(generatedText);
+    } catch {
+      const error = new Error("Gemini a renvoyé une histoire dans un format invalide. Réessayez.");
+      error.statusCode = 502;
+      return next(error);
+    }
+    if (!story || typeof story !== "object" || Array.isArray(story)) {
+      const error = new Error("Gemini a renvoyé une histoire dans un format invalide. Réessayez.");
+      error.statusCode = 502;
+      return next(error);
+    }
+    const validParagraphs = Array.isArray(story.italianParagraphs) &&
+      story.italianParagraphs.length >= 3 &&
+      story.italianParagraphs.every(paragraph => typeof paragraph === "string" && paragraph.trim()) &&
+      Array.isArray(story.frenchParagraphs) &&
+      story.frenchParagraphs.length === story.italianParagraphs.length &&
+      story.frenchParagraphs.every(paragraph => typeof paragraph === "string" && paragraph.trim());
+    const validQuestions = Array.isArray(story.comprehensionQuestions) &&
+      story.comprehensionQuestions.length === 3 &&
+      story.comprehensionQuestions.every(question =>
+        question && typeof question.question === "string" && question.question.trim() &&
+        Array.isArray(question.options) && question.options.length === 3 &&
+        question.options.every(option => typeof option === "string" && option.trim()) &&
+        Number.isInteger(question.correctIndex) && question.correctIndex >= 0 && question.correctIndex < 3 &&
+        typeof question.explanation === "string" && question.explanation.trim()
+      );
+    const validGlossary = story.vocabularyGlossary && typeof story.vocabularyGlossary === "object" &&
+      !Array.isArray(story.vocabularyGlossary) &&
+      Object.entries(story.vocabularyGlossary).length >= 5 &&
+      Object.entries(story.vocabularyGlossary).every(([word, meaning]) =>
+        word.trim() && typeof meaning === "string" && meaning.trim()
+      );
+    if (!story || typeof story.title !== "string" || !story.title.trim() ||
+      typeof story.titleFr !== "string" || !story.titleFr.trim() ||
+      typeof story.category !== "string" || !story.category.trim() ||
+      !validParagraphs || !validQuestions || !validGlossary) {
+      const error = new Error("L’histoire générée est incomplète. Réessayez ou ajustez vos choix.");
+      error.statusCode = 502;
+      return next(error);
+    }
+
+    return res.status(200).json({
+      story: {
+        level,
+        title: story.title.trim(),
+        titleFr: story.titleFr.trim(),
+        category: story.category.trim(),
+        italianParagraphs: story.italianParagraphs.map(paragraph => paragraph.trim()),
+        frenchParagraphs: story.frenchParagraphs.map(paragraph => paragraph.trim()),
+        vocabularyGlossary: story.vocabularyGlossary,
+        comprehensionQuestions: story.comprehensionQuestions,
+      },
+    });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      error.statusCode = 504;
+      error.message = "Gemini met trop de temps à créer l’histoire. Réessayez avec des choix plus concis.";
+    }
+    return next(error);
+  }
+};
+
 exports.correctSentence = (req, res) => {
   const input = requireText(req.body.text, "text", res);
   if (!input) return;

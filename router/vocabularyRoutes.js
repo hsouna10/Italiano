@@ -6,6 +6,8 @@ const {
   getVocabulary,
   getVocabularyById,
   createVocabulary,
+  getMyCustomVocabulary,
+  createMyCustomVocabulary,
   updateVocabulary,
   deleteVocabulary,
   getMyVocabularyProgress,
@@ -19,6 +21,8 @@ const {
 
 router.get("/progress", protect, getMyVocabularyProgress);
 router.put("/progress/:vocabularyId", protect, updateMyVocabularyProgress);
+router.get("/mine", protect, getMyCustomVocabulary);
+router.post("/mine", protect, createMyCustomVocabulary);
 
 router.get("/", getVocabulary);
 router.get("/:id", getVocabularyById);

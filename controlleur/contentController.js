@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const DynamicContent = require("../model/DynamicContent");
+const pushNotificationService = require("../services/pushNotificationService");
 
 const kinds = {
   exercises: "exercise",
@@ -123,6 +124,13 @@ exports.createContent = async (req, res, next) => {
       ? requestedKey.trim()
       : crypto.randomUUID();
     const record = await DynamicContent.create({ kind, key, data: req.body.data });
+    if (kind === "reading" || kind === "exercise" || kind === "video" || kind === "music" || kind === "scenario") {
+      void pushNotificationService.sendToAllStudents({
+        title: "Nouveau contenu disponible",
+        body: `${req.body.data.title || req.body.data.topic || "Un nouveau contenu"} est disponible dans votre parcours.`,
+        url: "/",
+      }).catch(error => console.error("Échec d’envoi de notification après création de contenu.", error));
+    }
     return res.status(201).json({ message: "Contenu créé.", item: formatRecord(record) });
   } catch (error) {
     return next(error);
