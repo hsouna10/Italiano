@@ -4,6 +4,7 @@ import {
   PlayCircle, 
   Sparkles, 
   BookMarked, 
+  BookOpenText,
   BarChart2, 
   Headphones, 
   FileText, 
@@ -19,7 +20,7 @@ import {
 import { useApp, NavTab } from '../../context/AppContext';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, user, logout } = useApp();
+  const { activeTab, setActiveTab, user, logout, isAiEnabled } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const studentItems: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
@@ -33,11 +34,12 @@ export const Sidebar: React.FC = () => {
     { id: 'assistant', label: 'Assistant IA', icon: <Sparkles size={19} /> },
     { id: 'audio', label: 'Audio & Voix', icon: <Headphones size={19} /> },
     { id: 'reading-writing', label: 'Lecture & Studio', icon: <FileText size={19} /> },
+    { id: 'interactive-stories', label: 'Storie Interattive', icon: <BookOpenText size={19} /> },
   ];
 
-  const navigationItems = user.role === 'admin'
+  const navigationItems = user.role === 'admin' || user.role === 'editor'
     ? [{ id: 'admin' as NavTab, label: 'Espace administration', icon: <ShieldCheck size={19} /> }]
-    : studentItems;
+    : studentItems.filter(item => !['assistant', 'audio'].includes(item.id) || isAiEnabled);
 
   return (
     <>

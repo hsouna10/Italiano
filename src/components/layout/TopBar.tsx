@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Check, ChevronDown, Download, Share, Sparkles, Trash2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiService } from '../../services/apiService';
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,10 +16,13 @@ export const TopBar: React.FC = () => {
     notifications,
     markNotificationsRead,
     clearNotifications,
+    isAiEnabled,
   } = useApp();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>('unsupported');
+  const [notificationPermissionError, setNotificationPermissionError] = useState<string | null>(null);
+  const [pushSubscriptionActive, setPushSubscriptionActive] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [showIosInstallHelp, setShowIosInstallHelp] = useState(false);
   const [isIos, setIsIos] = useState(false);
@@ -46,15 +50,63 @@ export const TopBar: React.FC = () => {
   }, []);
 
   const enableBrowserNotifications = async () => {
+    setNotificationPermissionError(null);
     if (!('Notification' in window)) {
       setNotificationPermission('unsupported');
       return;
     }
     try {
-      setNotificationPermission(await Notification.requestPermission());
+      const permission = await Notification.requestPermission();
+      setNotificationPermission(permission);
+      if (permission !== 'granted') return;
+
+      const options = {
+        body: 'Parla configure les notifications de votre appareil.',
+        tag: 'parla-notifications-test',
+      };
+      const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.ready : null;
+      if (registration) await registration.showNotification('Notifications autorisées', options);
+      else new Notification('Notifications autorisées', options);
+
+      try {
+        const publicKey = await apiService.getNotificationPublicKey();
+        if (!registration || !('PushManager' in window)) {
+          setNotificationPermissionError('Les notifications sont autorisées, mais les notifications push ne sont pas prises en charge sur cet appareil.');
+          return;
+        }
+        const keyBytes = Uint8Array.from(
+          atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')),
+          character => character.charCodeAt(0)
+        );
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: keyBytes,
+        });
+        await apiService.subscribeToPush(subscription.toJSON());
+        setPushSubscriptionActive(true);
+        const sent = await apiService.sendTestPush();
+        if (sent === 0) {
+          setNotificationPermissionError('Autorisation accordée, mais le serveur n’a pas pu envoyer la notification push de test.');
+        }
+      } catch (error) {
+        console.error('Impossible de configurer les notifications push.', error);
+        setNotificationPermissionError(error instanceof Error
+          ? error.message
+          : 'Autorisation accordée, mais la configuration des notifications push a échoué.');
+      }
     } catch (error) {
       console.error('Impossible de demander l’autorisation des notifications.', error);
-      setNotificationPermission('denied');
+      setNotificationPermissionError('Impossible de demander l’autorisation. Vérifiez les paramètres de votre navigateur.');
+    }
+  };
+
+  const sendTestPush = async () => {
+    setNotificationPermissionError(null);
+    try {
+      const sent = await apiService.sendTestPush();
+      if (sent === 0) setNotificationPermissionError('Aucun appareil n’est abonné aux notifications push.');
+    } catch (error) {
+      setNotificationPermissionError(error instanceof Error ? error.message : 'Impossible d’envoyer la notification de test.');
     }
   };
 
@@ -109,13 +161,15 @@ export const TopBar: React.FC = () => {
         </span>
 
         {/* Global AI Assistant Trigger Button */}
-        <button
-          onClick={toggleAiDrawer}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDF6F2] text-[#2A6F55] border border-[#CDE3D8] hover:bg-[#E3EFE9] text-xs font-semibold transition-colors"
-        >
-          <Sparkles size={14} />
-          <span className="hidden sm:inline">Tuteur IA</span>
-        </button>
+        {(isAiEnabled || user.role !== 'student') && (
+          <button
+            onClick={toggleAiDrawer}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDF6F2] text-[#2A6F55] border border-[#CDE3D8] hover:bg-[#E3EFE9] text-xs font-semibold transition-colors"
+          >
+            <Sparkles size={14} />
+            <span className="hidden sm:inline">Tuteur IA</span>
+          </button>
+        )}
 
         {(installPrompt || isIos) && (
           <button
@@ -190,9 +244,19 @@ export const TopBar: React.FC = () => {
 
               <div className="border-t border-[#F2ECE3] p-3">
                 {notificationPermission === 'granted' ? (
-                  <p className="flex items-center gap-2 text-xs font-medium text-[#2A6F55]">
-                    <Check size={15} /> Notifications du navigateur activées
-                  </p>
+                  <div className="space-y-2">
+                    <p className="flex items-center gap-2 text-xs font-medium text-[#2A6F55]">
+                      <Check size={15} />
+                      {pushSubscriptionActive ? 'Notifications push activées sur cet appareil' : 'Autorisation du navigateur accordée'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => pushSubscriptionActive ? void sendTestPush() : void enableBrowserNotifications()}
+                      className="w-full rounded-xl border border-[#CDE3D8] bg-[#EDF6F2] px-3 py-2 text-xs font-semibold text-[#2A6F55] hover:bg-[#E3EFE9]"
+                    >
+                      {pushSubscriptionActive ? 'Envoyer une notification push de test' : 'Configurer les notifications push'}
+                    </button>
+                  </div>
                 ) : notificationPermission === 'denied' ? (
                   <p className="text-xs leading-relaxed text-[#7A7169]">
                     Autorisation refusée. Vous pouvez l’activer dans les paramètres du navigateur.
@@ -207,6 +271,9 @@ export const TopBar: React.FC = () => {
                   >
                     Activer les notifications du navigateur
                   </button>
+                )}
+                {notificationPermissionError && (
+                  <p role="alert" className="mt-2 text-xs leading-relaxed text-[#A53623]">{notificationPermissionError}</p>
                 )}
               </div>
             </section>

@@ -27,7 +27,7 @@ class AudioService {
   /**
    * Prononce un texte italien avec synthèse vocale naturelle
    */
-  public speak(text: string, rate: number = 1.0, onEnd?: () => void): void {
+  public speak(text: string, rate: number = 1.0, onEnd?: () => void, onBoundary?: (charIndex: number) => void): void {
     if (!this.isSupportedTTS) {
       console.warn("La synthèse vocale n'est pas supportée sur ce navigateur.");
       if (onEnd) onEnd();
@@ -52,6 +52,8 @@ class AudioService {
       this.currentUtterance = null;
       if (onEnd) onEnd();
     };
+
+    utterance.onboundary = event => onBoundary?.(event.charIndex);
 
     utterance.onerror = (e) => {
       console.error("Erreur de synthèse vocale:", e);

@@ -6,7 +6,7 @@ import { aiService } from '../../services/aiService';
 import { audioService } from '../../services/audioService';
 
 export const FloatingAiDrawer: React.FC = () => {
-  const { isAiDrawerOpen, setIsAiDrawerOpen, user } = useApp();
+  const { isAiDrawerOpen, setIsAiDrawerOpen, user, isAiEnabled } = useApp();
   const [inputText, setInputText] = useState('');
   const [activeQuickMode, setActiveQuickMode] = useState<'correct' | 'explain' | 'chat' | 'app'>('correct');
   const [isLoading, setIsLoading] = useState(false);
@@ -52,7 +52,7 @@ export const FloatingAiDrawer: React.FC = () => {
 
   return (
     <AnimatePresence>
-      {isAiDrawerOpen && (
+      {isAiDrawerOpen && (isAiEnabled || user.role !== 'student') && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           {/* Backdrop */}
           <motion.div

@@ -19,7 +19,8 @@ import { CefrBadge } from '../common/CefrBadge';
 import { triggerSuccessConfetti } from '../common/ConfettiTrigger';
 
 export const ReadingWritingView: React.FC = () => {
-  const { addXp, readingTexts, user } = useApp();
+  const { addXp, readingTexts, user, isAiEnabled } = useApp();
+  const showWritingStudio = isAiEnabled || user.role !== 'student';
   const levelReadingTexts = readingTexts.filter(text => text.level === user.italianLevel);
   const [subTab, setSubTab] = useState<'reading' | 'writing'>('reading');
 
@@ -48,6 +49,10 @@ export const ReadingWritingView: React.FC = () => {
     setReadingQuizDone(false);
     setSelectedWordGlossary(null);
   }, [readingTexts, user.italianLevel]);
+
+  useEffect(() => {
+    if (!showWritingStudio && subTab === 'writing') setSubTab('reading');
+  }, [showWritingStudio, subTab]);
 
   const handleWordClick = (rawWord: string) => {
     if (!activeText) return;
@@ -82,7 +87,7 @@ export const ReadingWritingView: React.FC = () => {
   };
 
   const handleAnalyzeWriting = async () => {
-    if (!writingSubmission.trim()) return;
+    if (!showWritingStudio || !writingSubmission.trim()) return;
     setAnalyzingWriting(true);
     try {
       const res = await aiService.correctParagraph(writingSubmission);
@@ -106,7 +111,9 @@ export const ReadingWritingView: React.FC = () => {
           </h1>
         </div>
         <p className="text-sm leading-relaxed text-[#7A7169]">
-          Améliorez votre compréhension écrite grâce à la lecture assistée par dictionnaire instantané et perfectionnez votre plume avec l'analyseur de rédaction intelligent.
+          {showWritingStudio
+            ? "Améliorez votre compréhension écrite grâce à la lecture assistée par dictionnaire instantané et perfectionnez votre plume avec l'analyseur de rédaction intelligent."
+            : 'Améliorez votre compréhension écrite grâce à la lecture assistée par dictionnaire instantané.'}
         </p>
       </div>
 
@@ -124,17 +131,19 @@ export const ReadingWritingView: React.FC = () => {
           <span>Studio de Lecture (Textes bilingues & dictionnaire)</span>
         </button>
 
-        <button
-          onClick={() => setSubTab('writing')}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-            subTab === 'writing'
-              ? 'bg-[#C04A33] text-white shadow-sm'
-              : 'border border-[#EAE4DA] bg-white text-[#68605A] hover:bg-[#FAF7F2] hover:text-[#1F1A17]'
-          }`}
-        >
-          <PenTool size={15} />
-          <span>Atelier de Rédaction avec Grille IA</span>
-        </button>
+        {showWritingStudio && (
+          <button
+            onClick={() => setSubTab('writing')}
+            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              subTab === 'writing'
+                ? 'bg-[#C04A33] text-white shadow-sm'
+                : 'border border-[#EAE4DA] bg-white text-[#68605A] hover:bg-[#FAF7F2] hover:text-[#1F1A17]'
+            }`}
+          >
+            <PenTool size={15} />
+            <span>Atelier de Rédaction avec Grille IA</span>
+          </button>
+        )}
       </div>
 
       {/* ================= READING SUBTAB ================= */}
@@ -314,7 +323,7 @@ export const ReadingWritingView: React.FC = () => {
       )}
 
       {/* ================= WRITING SUBTAB ================= */}
-      {subTab === 'writing' && (
+      {subTab === 'writing' && showWritingStudio && (
         <div className="space-y-6">
           <div className="space-y-5 rounded-3xl border border-[#EAE4DA] bg-[#F5F1EA] p-5 sm:p-7">
             <div className="space-y-1">

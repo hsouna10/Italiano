@@ -1,4 +1,5 @@
 import { apiService } from './apiService';
+import type { CefrLevel, ReadingText } from '../types';
 
 export interface SentenceCorrectionResponse {
   originalText: string;
@@ -89,12 +90,24 @@ class AiService {
     userMessage: string,
     scenarioId: string,
     historyLength: number,
+    history?: Array<{ sender: 'user' | 'assistant'; text: string }>,
+    userLevel: CefrLevel = 'A1',
   ): Promise<{ text: string; translation: string; feedbackTip?: string }> {
-    return apiService.aiRequest('conversation', { userMessage, scenarioId, historyLength });
+    return apiService.aiRequest('conversation', { userMessage, scenarioId, historyLength, history, userLevel });
   }
 
   generateApp(description: string): Promise<{ html: string }> {
     return apiService.aiRequest('generate-app', { description });
+  }
+
+  generateReadingStory(input: {
+    theme: string;
+    characters: string;
+    plot: string;
+    level: CefrLevel;
+    length: 'courte' | 'moyenne' | 'longue';
+  }): Promise<{ story: Omit<ReadingText, 'id'> }> {
+    return apiService.aiRequest('generate-reading-story', input);
   }
 
   downloadGeneratedApp(html: string): void {
@@ -109,8 +122,8 @@ class AiService {
     URL.revokeObjectURL(url);
   }
 
-  async generateErrorRevisionQuestions(): Promise<ErrorRevisionQuestion[]> {
-    const result = await apiService.aiRequest<{ questions: ErrorRevisionQuestion[] }>('review-questions');
+  async generateErrorRevisionQuestions(userLevel: CefrLevel = 'A1'): Promise<ErrorRevisionQuestion[]> {
+    const result = await apiService.aiRequest<{ questions: ErrorRevisionQuestion[] }>('review-questions', { userLevel });
     return result.questions;
   }
 }

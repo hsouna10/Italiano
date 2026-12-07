@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiService, DynamicContentKind, DynamicContentRecord } from '../../services/apiService';
 import { useApp } from '../../context/AppContext';
+import { CefrLevel } from '../../types';
+import { aiService } from '../../services/aiService';
 
 const contentKinds: Array<{ id: DynamicContentKind; label: string }> = [
   { id: 'exercises', label: 'Exercices' },
@@ -82,6 +84,11 @@ export const AdminContentManager: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [jsonValue, setJsonValue] = useState('{\n  \n}');
   const [exercisePart, setExercisePart] = useState('');
+  const [storyTheme, setStoryTheme] = useState('');
+  const [storyCharacters, setStoryCharacters] = useState('');
+  const [storyPlot, setStoryPlot] = useState('');
+  const [storyLevel, setStoryLevel] = useState<CefrLevel>('A1');
+  const [storyLength, setStoryLength] = useState<'courte' | 'moyenne' | 'longue'>('courte');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,6 +103,7 @@ export const AdminContentManager: React.FC = () => {
       setSelectedId(null);
       setJsonValue(getEmptyContent(contentKind));
       setExercisePart('');
+      setStoryLevel('A1');
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Impossible de charger ces contenus.');
     } finally {
@@ -111,6 +119,9 @@ export const AdminContentManager: React.FC = () => {
     setSelectedId(record.id);
     setJsonValue(JSON.stringify(record, null, 2));
     setExercisePart(typeof record.part === 'string' ? record.part : '');
+    if (typeof record.level === 'string' && ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(record.level)) {
+      setStoryLevel(record.level as CefrLevel);
+    }
     setError(null);
   };
 
@@ -169,6 +180,26 @@ export const AdminContentManager: React.FC = () => {
       setError(uploadError instanceof Error ? uploadError.message : 'Impossible de téléverser ce fichier audio.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const generateStory = async () => {
+    if (!storyTheme.trim() || saving || uploading) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await aiService.generateReadingStory({
+        theme: storyTheme.trim(),
+        characters: storyCharacters.trim(),
+        plot: storyPlot.trim(),
+        level: storyLevel,
+        length: storyLength,
+      });
+      setJsonValue(JSON.stringify(result.story, null, 2));
+    } catch (generationError) {
+      setError(generationError instanceof Error ? generationError.message : 'Impossible de créer cette histoire avec Gemini.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -292,7 +323,7 @@ export const AdminContentManager: React.FC = () => {
             {kind === 'exercises'
               ? 'Créez un exercice et indiquez sa partie libre. Réutilisez le même nom pour regrouper plusieurs exercices.'
               : kind === 'reading-texts'
-                ? 'Créez un texte avec un paragraphe italien et sa traduction française correspondante, un glossaire et au moins une question.'
+                ? 'Choisissez le thème, les personnages et le déroulement, puis Gemini rédige l’histoire italienne et ses activités. Relisez le résultat avant de l’enregistrer.'
                 : kind === 'conversation-scenarios'
                   ? 'Créez une mise en situation avec son message de départ, ses traductions, les rôles et des réponses suggérées.'
               : kind === 'videos'
@@ -321,9 +352,82 @@ export const AdminContentManager: React.FC = () => {
             </datalist>
           </label>
         )}
+        {kind === 'reading-texts' && (
+          <div className="space-y-3 rounded-xl border border-[#CDE3D8] bg-[#EDF6F2] p-4">
+            <h4 className="text-sm font-bold text-[#1F1A17]">Composer mon histoire avec Gemini</h4>
+            <label className="block text-xs font-semibold text-[#4A423D]">
+              Thème de l’histoire
+              <input
+                type="text"
+                maxLength={300}
+                value={storyTheme}
+                onChange={event => setStoryTheme(event.target.value)}
+                placeholder="Ex. Une journée à Venise pendant le carnaval"
+                className="mt-1.5 w-full rounded-xl border border-[#EAE4DA] bg-white px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-[#4A423D]">
+              Personnages à inclure
+              <input
+                type="text"
+                maxLength={500}
+                value={storyCharacters}
+                onChange={event => setStoryCharacters(event.target.value)}
+                placeholder="Ex. Sofia, une étudiante, et Luca, un gondolier"
+                className="mt-1.5 w-full rounded-xl border border-[#EAE4DA] bg-white px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-[#4A423D]">
+              Déroulement souhaité
+              <textarea
+                rows={3}
+                maxLength={1500}
+                value={storyPlot}
+                onChange={event => setStoryPlot(event.target.value)}
+                placeholder="Ex. Ils se perdent dans la ville, rencontrent une vieille libraire et retrouvent leur chemin grâce à une carte."
+                className="mt-1.5 w-full resize-y rounded-xl border border-[#EAE4DA] bg-white px-3 py-2 text-sm font-normal"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#4A423D]">
+                Niveau d’italien
+                <select
+                  value={storyLevel}
+                  onChange={event => setStoryLevel(event.target.value as CefrLevel)}
+                  className="mt-1.5 w-full rounded-xl border border-[#EAE4DA] bg-white px-3 py-2 text-sm font-normal"
+                >
+                  {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => <option key={level} value={level}>{level}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-[#4A423D]">
+                Longueur
+                <select
+                  value={storyLength}
+                  onChange={event => setStoryLength(event.target.value as typeof storyLength)}
+                  className="mt-1.5 w-full rounded-xl border border-[#EAE4DA] bg-white px-3 py-2 text-sm font-normal"
+                >
+                  <option value="courte">Courte (120–180 mots)</option>
+                  <option value="moyenne">Moyenne (250–350 mots)</option>
+                  <option value="longue">Longue (450–600 mots)</option>
+                </select>
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => void generateStory()}
+              disabled={!storyTheme.trim() || saving || uploading}
+              className="w-full rounded-xl bg-[#2A6F55] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#235D48] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? 'Gemini écrit votre histoire…' : 'Générer le brouillon avec Gemini'}
+            </button>
+            <p className="text-[11px] leading-relaxed text-[#68605A]">
+              L’histoire et les exercices seront préparés en italien avec traduction française. Vous pourrez vérifier ou modifier le JSON ci-dessous avant de cliquer sur « Créer » ou « Enregistrer ».
+            </p>
+          </div>
+        )}
         {kind === 'videos' && (
           <label className="block rounded-xl border border-dashed border-[#CDBFB2] bg-[#FAF7F2] p-4 text-sm text-[#4A423D]">
-            <span className="mb-2 block font-semibold">Fichier vidéo (MP4, M4V, MOV, OGV ou WebM — 500 Mo maximum)</span>
+            <span className="mb-2 block font-semibold">Fichier vidéo (MP4, M4V, MOV, OGV ou WebM — 500 Mo maximum, stocké sur Cloudinary)</span>
             <input
               type="file"
               accept=".mp4,.m4v,.mov,.ogv,.webm,video/mp4,video/x-m4v,video/quicktime,video/ogg,video/webm"
@@ -336,11 +440,12 @@ export const AdminContentManager: React.FC = () => {
               className="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#2A6F55] file:px-3 file:py-2 file:font-semibold file:text-white"
             />
             {uploading && <span role="status" className="mt-2 block text-xs text-[#2A6F55]">Téléversement en cours…</span>}
+            <span className="mt-2 block text-xs text-[#68605A]">Après le téléversement, cliquez sur « Créer » ou « Enregistrer » pour sauvegarder le lien et les informations dans MongoDB Atlas.</span>
           </label>
         )}
         {kind === 'music' && (
           <label className="block rounded-xl border border-dashed border-[#CDBFB2] bg-[#FAF7F2] p-4 text-sm text-[#4A423D]">
-            <span className="mb-2 block font-semibold">Fichier audio (MP3, M4A, WAV, OGG, OPUS, AAC, FLAC ou WebA — 100 Mo maximum)</span>
+            <span className="mb-2 block font-semibold">Fichier audio (MP3, M4A, WAV, OGG, OPUS, AAC, FLAC ou WebA — 100 Mo maximum, stocké sur Cloudinary)</span>
             <input
               type="file"
               accept=".mp3,.m4a,.wav,.ogg,.opus,.aac,.flac,.weba,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/opus,audio/aac,audio/flac,audio/webm"
@@ -353,6 +458,7 @@ export const AdminContentManager: React.FC = () => {
               className="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#2A6F55] file:px-3 file:py-2 file:font-semibold file:text-white"
             />
             {uploading && <span role="status" className="mt-2 block text-xs text-[#2A6F55]">Téléversement en cours…</span>}
+            <span className="mt-2 block text-xs text-[#68605A]">Après le téléversement, cliquez sur « Créer » ou « Enregistrer » pour sauvegarder le lien et les informations dans MongoDB Atlas.</span>
           </label>
         )}
         <textarea

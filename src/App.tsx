@@ -10,6 +10,7 @@ import { LessonQuizHubView } from './components/exercises/LessonQuizHubView';
 import { AiAssistantView } from './components/assistant/AiAssistantView';
 import { AudioPracticeView } from './components/audio/AudioPracticeView';
 import { ReadingWritingView } from './components/reading-writing/ReadingWritingView';
+import { InteractiveStoriesView } from './components/interactive-stories/InteractiveStoriesView';
 import { VocabularyView } from './components/vocabulary/VocabularyView';
 import { ConjugationView } from './components/conjugation/ConjugationView';
 import { MediaLibraryView } from './components/media/MediaLibraryView';
@@ -20,7 +21,7 @@ import { LevelChoice } from './components/auth/LevelChoice';
 
 // ─── MAIN APP (authenticated) ───────────────────────────────────────────────
 const AppContent: React.FC = () => {
-  const { activeTab, activeLessonForPlayer, activeLessonTab, closeLessonPlayer, user, apiError, clearApiError, showLevelChoice } = useApp();
+  const { activeTab, activeLessonForPlayer, activeLessonTab, closeLessonPlayer, user, apiError, clearApiError, showLevelChoice, isAiEnabled } = useApp();
 
   return (
     <div className="flex min-h-screen w-full overflow-x-hidden bg-[#FBF9F5] text-[#1F1A17]">
@@ -35,7 +36,7 @@ const AppContent: React.FC = () => {
               <button onClick={clearApiError} className="shrink-0 font-semibold hover:underline">Fermer</button>
             </div>
           )}
-          {user.role === 'admin' ? (
+          {user.role === 'admin' || user.role === 'editor' ? (
             <AdminDashboardView />
           ) : activeLessonForPlayer ? (
             <LessonPlayer lesson={activeLessonForPlayer} onClose={closeLessonPlayer} initialTab={activeLessonTab} />
@@ -44,9 +45,18 @@ const AppContent: React.FC = () => {
               {activeTab === 'dashboard' && <DashboardView />}
               {activeTab === 'courses' && <CourseListView />}
               {activeTab === 'exercises' && <LessonQuizHubView />}
-              {activeTab === 'assistant' && <AiAssistantView />}
-              {activeTab === 'audio' && <AudioPracticeView />}
+              {activeTab === 'assistant' && (isAiEnabled
+                ? <AiAssistantView />
+                : <div role="status" className="rounded-2xl border border-[#EAE4DA] bg-white p-6 text-sm text-[#68605A]">
+                    Les fonctions IA sont désactivées par l’administration.
+                  </div>)}
+              {activeTab === 'audio' && (isAiEnabled
+                ? <AudioPracticeView />
+                : <div role="status" className="rounded-2xl border border-[#EAE4DA] bg-white p-6 text-sm text-[#68605A]">
+                    Les fonctions IA et Audio & Voix sont désactivées pour votre niveau.
+                  </div>)}
               {activeTab === 'reading-writing' && <ReadingWritingView />}
+              {activeTab === 'interactive-stories' && <InteractiveStoriesView />}
               {activeTab === 'vocabulary' && <VocabularyView />}
               {activeTab === 'conjugation' && <ConjugationView />}
               {activeTab === 'videos' && <MediaLibraryView kind="videos" />}

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, Lesson, VocabularyWord, SrsBox, Exercise, ReadingText, ConversationScenario, LearningVideo, MusicTrack } from '../types';
+import { UserProfile, Lesson, VocabularyWord, SrsBox, Exercise, ReadingText, ConversationScenario, LearningVideo, MusicTrack, CefrLevel } from '../types';
 import { apiService } from '../services/apiService';
 
 export type NavTab = 
@@ -9,6 +9,7 @@ export type NavTab =
   | 'assistant' 
   | 'audio' 
   | 'reading-writing' 
+  | 'interactive-stories'
   | 'vocabulary' 
   | 'conjugation'
   | 'videos'
@@ -72,6 +73,10 @@ interface AppContextType {
   deleteUserByAdmin: (userId: string) => Promise<boolean>;
   showLevelChoice: boolean;
   setShowLevelChoice: (value: boolean) => void;
+  aiEnabledLevels: Record<CefrLevel, boolean>;
+  supportsPerLevelAiSettings: boolean;
+  isAiEnabled: boolean;
+  updateAiEnabled: (level: CefrLevel, enabled: boolean) => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -91,6 +96,15 @@ const EMPTY_PROFILE: UserProfile = {
   learningGoals: [],
 };
 
+const DEFAULT_AI_ENABLED_LEVELS: Record<CefrLevel, boolean> = {
+  A1: false,
+  A2: false,
+  B1: false,
+  B2: false,
+  C1: false,
+  C2: false,
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile>(EMPTY_PROFILE);
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -108,6 +122,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authState, setAuthState] = useState<AuthState>('landing');
   const [apiError, setApiError] = useState<string | null>(null);
   const [showLevelChoice, setShowLevelChoice] = useState<boolean>(false);
+  const [aiEnabledLevels, setAiEnabledLevels] = useState<Record<CefrLevel, boolean>>(DEFAULT_AI_ENABLED_LEVELS);
+  const [supportsPerLevelAiSettings, setSupportsPerLevelAiSettings] = useState<boolean>(false);
+  const isAiEnabled = user.role !== 'student' || aiEnabledLevels[user.italianLevel];
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const notificationStorageKey = (userId: string) => `italiano_ai_notifications:${userId}`;
@@ -129,7 +146,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     if ('Notification' in window && Notification.permission === 'granted') {
       try {
-        new Notification(title, { body: message, tag: notification.id });
+        void navigator.serviceWorker?.ready.then(registration =>
+          registration.showNotification(title, { body: message, tag: notification.id })
+        ).catch(error => {
+          console.error('Impossible d’afficher la notification du navigateur.', error);
+          setApiError('La notification a été enregistrée dans l’application, mais le navigateur n’a pas pu l’afficher.');
+        });
       } catch (error) {
         console.error('Impossible d’afficher la notification du navigateur.', error);
         setApiError('La notification a été enregistrée dans l’application, mais le navigateur n’a pas pu l’afficher.');
@@ -151,7 +173,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const setActiveTab = (tab: NavTab) => {
-    if (user.role === 'admin') {
+    if (user.role === 'admin' || user.role === 'editor') {
       if (tab === 'admin') setActiveTabState('admin');
       return;
     }
@@ -164,6 +186,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lessonsResult,
       vocabularyResult,
       preferencesResult,
+      aiSettingResult,
       exercisesResult,
       readingTextsResult,
       scenariosResult,
@@ -173,6 +196,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       apiService.getLessons(),
       apiService.getVocabulary(),
       apiService.getPreferences(),
+      apiService.getAiSetting(),
       apiService.getExercises(),
       apiService.getReadingTexts(),
       apiService.getConversationScenarios(),
@@ -182,6 +206,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (lessonsResult.status === 'fulfilled') setLessons(lessonsResult.value);
     if (vocabularyResult.status === 'fulfilled') setVocabulary(vocabularyResult.value);
     if (preferencesResult.status === 'fulfilled') setIsDarkMode(preferencesResult.value.isDarkMode);
+    if (aiSettingResult.status === 'fulfilled') {
+      setAiEnabledLevels(aiSettingResult.value.enabledLevels);
+      setSupportsPerLevelAiSettings(aiSettingResult.value.supportsPerLevel);
+    } else {
+      setAiEnabledLevels(DEFAULT_AI_ENABLED_LEVELS);
+      setSupportsPerLevelAiSettings(false);
+    }
     if (exercisesResult.status === 'fulfilled') setExercises(exercisesResult.value);
     if (readingTextsResult.status === 'fulfilled') setReadingTexts(readingTextsResult.value);
     if (scenariosResult.status === 'fulfilled') setConversationScenarios(scenariosResult.value);
@@ -252,6 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lessonsResult,
       vocabularyResult,
       preferencesResult,
+      aiSettingResult,
       exercisesResult,
       readingTextsResult,
       scenariosResult,
@@ -301,8 +333,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const currentUser = await apiService.getCurrentUser();
         if (!cancelled) {
+          setAiEnabledLevels(DEFAULT_AI_ENABLED_LEVELS);
           setUser(currentUser);
-          setActiveTabState(currentUser.role === 'admin' ? 'admin' : 'dashboard');
+          setActiveTabState(currentUser.role === 'admin' || currentUser.role === 'editor' ? 'admin' : 'dashboard');
           setAuthState('app');
           await loadApiContent(currentUser);
         }
@@ -314,6 +347,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void restoreSession();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (authState !== 'app' || user.role !== 'student') return;
+    let cancelled = false;
+    const refreshAiSetting = async () => {
+      try {
+        const setting = await apiService.getAiSetting();
+        if (!cancelled) {
+          setAiEnabledLevels(setting.enabledLevels);
+          setSupportsPerLevelAiSettings(setting.supportsPerLevel);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAiEnabledLevels(DEFAULT_AI_ENABLED_LEVELS);
+          setSupportsPerLevelAiSettings(false);
+          setApiError(error instanceof Error ? error.message : 'Impossible de vérifier l’affichage des fonctions IA.');
+        }
+      }
+    };
+    const intervalId = window.setInterval(() => void refreshAiSetting(), 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [authState, user.role]);
 
   // Synchronisation du thème dark / light
   useEffect(() => {
@@ -342,9 +400,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const authenticate = async (action: () => Promise<UserProfile>) => {
     try {
       const profile = await action();
+      setAiEnabledLevels(DEFAULT_AI_ENABLED_LEVELS);
       setUser(profile);
-      setActiveTabState(profile.role === 'admin' ? 'admin' : 'dashboard');
+      setActiveTabState(profile.role === 'admin' || profile.role === 'editor' ? 'admin' : 'dashboard');
       setAuthState('app');
+      if (profile.role === 'student' && localStorage.getItem('italiano_ai_choose_level_after_verify') === 'true') {
+        localStorage.removeItem('italiano_ai_choose_level_after_verify');
+        setShowLevelChoice(true);
+      }
       await loadApiContent(profile);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Échec de l’authentification.';
@@ -356,10 +419,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const login = (email: string, password: string) =>
     authenticate(() => apiService.login(email, password));
 
-  const register = (name: string, email: string, password: string) =>
-    authenticate(() => apiService.register(name, email, password)).then(() => {
-      setShowLevelChoice(true);
-    });
+  const register = async (name: string, email: string, password: string) => {
+    try {
+      await apiService.register(name, email, password);
+      setApiError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Échec de la création du compte.';
+      setApiError(message);
+      throw error;
+    }
+  };
 
   const logout = () => {
     apiService.clearToken();
@@ -475,7 +544,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addCustomWord = async (word: VocabularyWord) => {
     try {
-      const created = await apiService.createVocabulary(word);
+      const created = user.role === 'admin'
+        ? await apiService.createVocabulary(word)
+        : await apiService.createMyVocabulary(word);
       setVocabulary(prev => [created, ...prev]);
       setApiError(null);
       return true;
@@ -539,6 +610,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsAiDrawerOpen(prev => !prev);
   };
 
+  const updateAiEnabled = async (level: CefrLevel, enabled: boolean): Promise<boolean> => {
+    try {
+      const result = await apiService.updateAiSetting(level, enabled);
+      setAiEnabledLevels(result.enabledLevels);
+      setSupportsPerLevelAiSettings(true);
+      return true;
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Impossible de modifier l’état des fonctions IA.');
+      return false;
+    }
+  };
+
   const startLesson = (lesson: Lesson, initialTab: 'course' | 'quiz' = 'course') => {
     setActiveLessonForPlayer(lesson);
     setActiveLessonTab(initialTab);
@@ -597,7 +680,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateUserByAdmin,
         deleteUserByAdmin,
         showLevelChoice,
-        setShowLevelChoice
+        setShowLevelChoice,
+        aiEnabledLevels,
+        supportsPerLevelAiSettings,
+        isAiEnabled,
+        updateAiEnabled
       }}
     >
       {children}

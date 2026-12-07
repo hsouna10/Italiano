@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Globe, 
@@ -12,32 +12,80 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiService } from '../../services/apiService';
 
 
 export const LoginPage: React.FC = () => {
   const { login, register, setAuthState } = useApp();
 
-  const [isRegistering, setIsRegistering] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'verify' | 'forgot' | 'reset'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const passwordToken = url.searchParams.get('resetToken');
+    if (passwordToken) {
+      setResetToken(passwordToken);
+      setAuthMode('reset');
+      url.searchParams.delete('resetToken');
+      window.history.replaceState({}, '', url);
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
     setIsLoading(true);
 
     try {
-      if (isRegistering) {
+      if (authMode === 'register') {
         await register(name, email, password);
+        setAuthMode('verify');
+        setPassword('');
+        setSuccess('Compte créé. Consultez votre boîte e-mail et saisissez le code à 6 chiffres.');
+      } else if (authMode === 'verify') {
+        const result = await apiService.verifyEmailCode(email, password);
+        setAuthMode('login');
+        setPassword('');
+        setSuccess(result.message);
+      } else if (authMode === 'forgot') {
+        const result = await apiService.requestPasswordReset(email);
+        setSuccess(result.message);
+      } else if (authMode === 'reset') {
+        const result = await apiService.resetPassword(resetToken, password);
+        setAuthMode('login');
+        setPassword('');
+        setResetToken('');
+        setSuccess(result.message);
       } else {
         await login(email, password);
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Erreur de connexion.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resendVerification = async () => {
+    setError(null);
+    setSuccess(null);
+    setIsLoading(true);
+    try {
+      const result = await apiService.resendVerification(email);
+      setAuthMode('verify');
+      setPassword('');
+      setSuccess(result.message);
+    } catch (resendError) {
+      setError(resendError instanceof Error ? resendError.message : 'Impossible de renvoyer l’e-mail de vérification.');
     } finally {
       setIsLoading(false);
     }
@@ -130,13 +178,25 @@ export const LoginPage: React.FC = () => {
               </div>
               <span className="font-serif text-xl font-bold text-[#1F1A17]">ITALIANO AI</span>
             </div>
-            <h1 className="font-serif text-3xl font-bold text-[#1F1A17]">Bienvenue</h1>
-            <p className="text-sm text-[#7A7169]">Connectez-vous pour accéder à votre espace d'apprentissage.</p>
+            <h1 className="font-serif text-3xl font-bold text-[#1F1A17]">
+              {authMode === 'register' ? 'Créer un compte' : authMode === 'verify' ? 'Vérifier votre adresse e-mail' : authMode === 'forgot' ? 'Mot de passe oublié' : authMode === 'reset' ? 'Choisir un nouveau mot de passe' : 'Bienvenue'}
+            </h1>
+            <p className="text-sm text-[#7A7169]">
+              {authMode === 'register'
+                ? 'Créez votre compte et vérifiez votre adresse e-mail.'
+                : authMode === 'verify'
+                  ? 'Saisissez le code à 6 chiffres envoyé à votre adresse e-mail. Il expire dans 10 minutes.'
+                  : authMode === 'forgot'
+                    ? 'Nous vous enverrons un lien de récupération si un compte correspond à cette adresse.'
+                    : authMode === 'reset'
+                      ? 'Saisissez un nouveau mot de passe de 8 caractères minimum.'
+                      : "Connectez-vous pour accéder à votre espace d'apprentissage."}
+            </p>
           </div>
 
           {/* Login Form */}
           <form onSubmit={handleLogin} className="space-y-4">
-          {isRegistering && (
+          {authMode === 'register' && (
             <div>
               <label className="text-xs font-semibold text-[#1F1A17] block mb-1.5">Nom</label>
               <input
@@ -150,28 +210,48 @@ export const LoginPage: React.FC = () => {
               />
             </div>
           )}
-          <div>
+          {authMode !== 'reset' && <div>
               <label className="text-xs font-semibold text-[#1F1A17] block mb-1.5">Adresse e-mail</label>
               <input
                 type="email"
                 required
                 value={email}
+                readOnly={authMode === 'verify'}
                 onChange={e => { setEmail(e.target.value); setError(null); }}
                 autoComplete="email"
-                className="w-full px-4 py-3 rounded-xl bg-white border border-[#EAE4DA] text-[#1F1A17] text-sm focus:outline-none focus:border-[#C04A33] focus:ring-2 focus:ring-[#C04A33]/10 transition-all"
+                className={`w-full px-4 py-3 rounded-xl border border-[#EAE4DA] text-sm text-[#1F1A17] focus:outline-none focus:border-[#C04A33] focus:ring-2 focus:ring-[#C04A33]/10 transition-all ${authMode === 'verify' ? 'bg-[#F4F0E9]' : 'bg-white'}`}
               />
-            </div>
+            </div>}
 
             <div>
+              {authMode === 'verify' ? (
+                <>
+                  <label className="text-xs font-semibold text-[#1F1A17] block mb-1.5">Code de vérification</label>
+                  <input
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={password}
+                    onChange={event => { setPassword(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(null); }}
+                    placeholder="123456"
+                    className="w-full rounded-xl border border-[#EAE4DA] bg-white px-4 py-3 text-center text-lg tracking-[0.4em] text-[#1F1A17] focus:border-[#C04A33] focus:outline-none focus:ring-2 focus:ring-[#C04A33]/10"
+                  />
+                </>
+              ) : authMode !== 'forgot' && (
+                <>
               <label className="text-xs font-semibold text-[#1F1A17] block mb-1.5">Mot de passe</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={isRegistering ? 8 : undefined}
+                  minLength={authMode === 'register' || authMode === 'reset' ? 8 : undefined}
                   value={password}
                   onChange={e => { setPassword(e.target.value); setError(null); }}
                   placeholder="••••••••"
+                  autoComplete={authMode === 'reset' || authMode === 'register' ? 'new-password' : 'current-password'}
                   className="w-full px-4 py-3 rounded-xl bg-white border border-[#EAE4DA] text-[#1F1A17] text-sm focus:outline-none focus:border-[#C04A33] focus:ring-2 focus:ring-[#C04A33]/10 transition-all pr-11"
                 />
                 <button
@@ -182,6 +262,8 @@ export const LoginPage: React.FC = () => {
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
+                </>
+              )}
             </div>
 
             {/* Error message */}
@@ -198,6 +280,31 @@ export const LoginPage: React.FC = () => {
                 </motion.div>
               )}
             </AnimatePresence>
+            {authMode === 'login' && error === 'Vérifiez votre adresse e-mail avant de vous connecter.' && (
+              <button
+                type="button"
+                onClick={() => void resendVerification()}
+                disabled={isLoading || !email.trim()}
+                className="w-full text-left text-xs font-semibold text-[#C04A33] hover:underline disabled:opacity-50"
+              >
+                Envoyer un code de vérification
+              </button>
+            )}
+            {success && (
+              <p role="status" className="rounded-xl border border-[#CDE3D8] bg-[#EDF6F2] p-3.5 text-xs font-medium text-[#2A6F55]">
+                {success}
+              </p>
+            )}
+            {authMode === 'verify' && (
+              <button
+                type="button"
+                onClick={() => void resendVerification()}
+                disabled={isLoading || !email.trim()}
+                className="w-full text-left text-xs font-semibold text-[#C04A33] hover:underline disabled:opacity-50"
+              >
+                Renvoyer un code
+              </button>
+            )}
 
             <motion.button
               type="submit"
@@ -214,7 +321,7 @@ export const LoginPage: React.FC = () => {
               ) : (
                 <>
                   <span>
-                    {isRegistering ? 'Créer mon compte' : 'Me connecter'}
+                    {authMode === 'register' ? 'Créer mon compte' : authMode === 'verify' ? 'Vérifier le code' : authMode === 'forgot' ? 'Envoyer le lien' : authMode === 'reset' ? 'Modifier le mot de passe' : 'Me connecter'}
                   </span>
                   <ArrowRight size={16} />
                 </>
@@ -223,13 +330,46 @@ export const LoginPage: React.FC = () => {
           </form>
 
           <div className="text-center">
-            <button
-              type="button"
-              onClick={() => { setIsRegistering(value => !value); setError(null); }}
-              className="text-xs font-semibold text-[#C04A33] hover:underline"
-            >
-              {isRegistering ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
-            </button>
+            {(authMode === 'login' || authMode === 'register') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(authMode === 'register' ? 'login' : 'register');
+                  setError(null);
+                  setSuccess(null);
+                }}
+                className="text-xs font-semibold text-[#C04A33] hover:underline"
+              >
+                {authMode === 'register' ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
+              </button>
+            )}
+            {authMode === 'login' && (
+              <button
+                type="button"
+                onClick={() => { setAuthMode('forgot'); setError(null); setSuccess(null); }}
+                className="mt-3 block w-full text-xs font-semibold text-[#7A7169] hover:text-[#C04A33] hover:underline"
+              >
+                Mot de passe oublié ?
+              </button>
+            )}
+            {authMode === 'verify' && (
+              <button
+                type="button"
+                onClick={() => { setAuthMode('login'); setPassword(''); setError(null); setSuccess(null); }}
+                className="mt-3 block w-full text-xs font-semibold text-[#7A7169] hover:text-[#C04A33] hover:underline"
+              >
+                Retour à la connexion
+              </button>
+            )}
+            {(authMode === 'forgot' || authMode === 'reset') && (
+              <button
+                type="button"
+                onClick={() => { setAuthMode('login'); setError(null); setSuccess(null); }}
+                className="mt-3 block w-full text-xs font-semibold text-[#7A7169] hover:text-[#C04A33] hover:underline"
+              >
+                Retour à la connexion
+              </button>
+            )}
           </div>
         </motion.div>
       </div>

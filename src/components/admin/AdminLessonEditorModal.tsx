@@ -318,21 +318,21 @@ export const AdminLessonEditorModal: React.FC<AdminLessonEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6">
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="max-w-4xl w-full bg-white rounded-3xl border border-[#EAE4DA] shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-[#1F1A17]"
+        className="max-w-4xl w-full bg-white rounded-2xl sm:rounded-3xl border border-[#EAE4DA] shadow-2xl flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[92vh] overflow-hidden text-[#1F1A17]"
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#EAE4DA] flex items-center justify-between bg-[#FDFBF7]">
+        <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-[#EAE4DA] flex items-start justify-between gap-3 bg-[#FDFBF7]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#FDF0EB] text-[#C04A33] border border-[#F6D9CE] flex items-center justify-center font-bold">
               <BookOpen size={20} />
             </div>
             <div>
-              <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1F1A17]">
+              <h2 className="font-serif text-lg sm:text-2xl font-bold text-[#1F1A17]">
                 {isEditing ? 'Modifier la leçon' : 'Créer une nouvelle leçon & son QCM'}
               </h2>
               <p className="text-xs text-[#7A7169]">
@@ -351,7 +351,7 @@ export const AdminLessonEditorModal: React.FC<AdminLessonEditorModalProps> = ({
         </div>
 
         {/* Tab Navigation */}
-        <div className="px-6 pt-3 pb-2 border-b border-[#EAE4DA] bg-white flex items-center gap-1.5 overflow-x-auto select-none">
+        <div className="px-3 sm:px-6 pt-3 pb-2 border-b border-[#EAE4DA] bg-white flex items-center gap-1.5 overflow-x-auto select-none">
           {[
             { id: 'general', label: '1. Informations & Objectifs', icon: <ListChecks size={14} /> },
             { id: 'content', label: '2. Contenu & Règles', icon: <BookOpen size={14} /> },

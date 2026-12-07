@@ -31,6 +31,7 @@ import { AdminVocabularyManager } from './AdminVocabularyManager';
 
 export const AdminDashboardView: React.FC = () => {
   const { 
+    user,
     lessons, 
     addLesson, 
     updateLesson, 
@@ -39,11 +40,15 @@ export const AdminDashboardView: React.FC = () => {
     vocabulary,
     adminUsers, 
     updateUserByAdmin, 
-    deleteUserByAdmin 
+    deleteUserByAdmin,
+    aiEnabledLevels,
+    supportsPerLevelAiSettings,
+    updateAiEnabled
   } = useApp();
 
   type AdminTab = 'courses' | 'users' | 'vocabulary' | 'content' | 'ai-settings' | 'analytics';
-  const [activeTab, setActiveTab] = useState<AdminTab>('courses');
+  const [activeTab, setActiveTab] = useState<AdminTab>(user.role === 'editor' ? 'ai-settings' : 'courses');
+  const [isUpdatingAiSetting, setIsUpdatingAiSetting] = useState(false);
 
   // Search & Filters
   const [courseSearch, setCourseSearch] = useState('');
@@ -96,6 +101,16 @@ export const AdminDashboardView: React.FC = () => {
     return addLesson(savedLesson);
   };
 
+  const handleToggleAi = async (level: CefrLevel) => {
+    if (isUpdatingAiSetting) return;
+    setIsUpdatingAiSetting(true);
+    try {
+      await updateAiEnabled(level, !aiEnabledLevels[level]);
+    } finally {
+      setIsUpdatingAiSetting(false);
+    }
+  };
+
   // Export Analytics CSV/JSON simulation
   const handleExportData = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ lessons, adminUsers, exportDate: new Date() }, null, 2));
@@ -132,20 +147,22 @@ export const AdminDashboardView: React.FC = () => {
               <ShieldCheck size={26} />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-serif text-[#1F1A17] font-normal tracking-tight flex items-center gap-2.5">
-                <span>Espace Administrateur</span>
+              <h1 className="text-2xl sm:text-3xl font-serif text-[#1F1A17] font-normal tracking-tight flex flex-wrap items-center gap-2.5">
+                <span>{user.role === 'editor' ? 'Espace Responsable' : 'Espace Administrateur'}</span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EDF6F2] text-[#2A6F55] border border-[#CDE3D8] font-sans font-semibold">
-                  Admin Parla
+                  {user.role === 'editor' ? 'Responsable Parla' : 'Admin Parla'}
                 </span>
               </h1>
               <p className="text-xs sm:text-sm text-[#7A7169]">
-                Gestion des cours, apprenants, fiches SRS, paramétrage de l'IA et suivi pédagogique global.
+                {user.role === 'editor'
+                  ? 'Gestion de l’affichage des fonctions IA pour les élèves.'
+                  : "Gestion des cours, apprenants, fiches SRS, paramétrage de l'IA et suivi pédagogique global."}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        {user.role === 'admin' && <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={handleExportData}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF7F2] text-[#4A423D] border border-[#EAE4DA] text-xs font-semibold transition-colors"
@@ -161,11 +178,11 @@ export const AdminDashboardView: React.FC = () => {
             <Plus size={16} />
             <span>Nouvelle leçon</span>
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Admin Navigation Pills */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-[#F5F1EA] rounded-2xl border border-[#EAE4DA]">
+      <div className="flex items-center gap-2 overflow-x-auto p-1.5 bg-[#F5F1EA] rounded-2xl border border-[#EAE4DA]">
         {[
           { id: 'courses', label: '1. Cours & Leçons', icon: <BookOpen size={15} />, count: lessons.length },
           { id: 'users', label: '2. Utilisateurs & Apprenants', icon: <Users size={15} />, count: adminUsers.length },
@@ -173,11 +190,11 @@ export const AdminDashboardView: React.FC = () => {
           { id: 'content', label: '4. Exercices, lectures & scénarios', icon: <BookOpen size={15} /> },
           { id: 'ai-settings', label: '5. Moteur & Prompts IA', icon: <Bot size={15} /> },
           { id: 'analytics', label: '6. Statistiques & Erreurs', icon: <BarChart3 size={15} /> },
-        ].map(tab => (
+        ].filter(tab => user.role === 'admin' || tab.id === 'ai-settings').map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as AdminTab)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === tab.id
                 ? 'bg-[#C04A33] text-white shadow-xs font-bold'
                 : 'text-[#4A423D] hover:text-[#1F1A17] hover:bg-[#EFE9DF]'
@@ -391,7 +408,7 @@ export const AdminDashboardView: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-[#7A7169]">Rôle :</span>
-              {['ALL', 'student', 'admin'].map(r => (
+              {['ALL', 'student', 'editor', 'admin'].map(r => (
                 <button
                   key={r}
                   onClick={() => setUserRoleFilter(r)}
@@ -439,6 +456,7 @@ export const AdminDashboardView: React.FC = () => {
                         className="bg-[#FAF7F2] border border-[#EAE4DA] text-[#C04A33] text-[11px] rounded-lg px-2 py-1 font-semibold focus:outline-none"
                       >
                         <option value="student">student</option>
+                        <option value="editor">responsable</option>
                         <option value="admin">admin</option>
                       </select>
                     </td>
@@ -510,16 +528,50 @@ export const AdminDashboardView: React.FC = () => {
       {/* ================= TAB 4: MOTEUR & PROMPTS IA ================= */}
       {activeTab === 'ai-settings' && (
         <div className="rounded-3xl border border-[#EAE4DA] bg-white p-6 shadow-parla">
-          <h3 className="mb-2 flex items-center gap-2 font-serif text-xl text-[#1F1A17]">
-            <Bot size={20} className="text-[#C04A33]" />
-            Tuteur pédagogique exécuté par le backend
-          </h3>
-          <p className="max-w-3xl text-sm leading-relaxed text-[#68605A]">
-            Les six modes (correction, explication, traduction, conversation et révision) passent par l’API protégée.
-            Ils utilisent actuellement les réponses pédagogiques simulées du projet ; aucun fournisseur LLM ni
-            paramètres de modèle ne sont configurés. Les paramètres et journaux affichés auparavant n’étaient pas
-            enregistrés et ont été retirés.
-          </p>
+          <div className="mb-6">
+            <h3 className="mb-2 flex items-center gap-2 font-serif text-xl text-[#1F1A17]">
+              <Bot size={20} className="text-[#C04A33]" />
+              Affichage de l’IA selon le niveau
+            </h3>
+            <p className="max-w-2xl text-sm leading-relaxed text-[#68605A]">
+              Choisissez séparément si l’assistant IA, son tiroir, Audio & Voix et les outils IA sont affichés aux élèves de chaque niveau.
+            </p>
+          </div>
+          {!supportsPerLevelAiSettings && (
+            <p role="alert" className="mb-4 rounded-xl border border-[#F6D9CE] bg-[#FDF4ED] px-4 py-3 text-sm text-[#A53623]">
+              Le backend actif utilise encore l’ancien réglage global. Redémarrez le backend pour activer les réglages séparés A1–C2.
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CefrLevel[]).map(level => {
+              const enabled = aiEnabledLevels?.[level] === true;
+              return (
+                <div key={level} className="flex items-center justify-between gap-4 rounded-2xl border border-[#EAE4DA] bg-[#FAF7F2] p-4">
+                  <div>
+                    <div className="font-semibold text-[#1F1A17]">Niveau {level}</div>
+                    <div className={`mt-1 text-xs ${enabled ? 'text-[#2A6F55]' : 'text-[#A53623]'}`}>
+                      {enabled ? 'IA affichée' : 'IA masquée'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    aria-label={`Afficher les fonctions IA aux élèves de niveau ${level}`}
+                    onClick={() => void handleToggleAi(level)}
+                    disabled={isUpdatingAiSetting || !supportsPerLevelAiSettings}
+                    className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                      enabled ? 'bg-[#2A6F55]' : 'bg-[#A99F94]'
+                    }`}
+                  >
+                    <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                      enabled ? 'translate-x-7' : 'translate-x-1'
+                    }`} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -8,7 +8,6 @@ import {
   BarChart3, 
   MessageCircle, 
   ArrowRight, 
-  Star,
   CheckCircle2,
   Globe,
   Zap,
@@ -68,35 +67,11 @@ const features = [
   },
 ];
 
-const testimonials = [
-  {
-    name: 'Marie Dupont',
-    level: 'Niveau B1',
-    text: 'Après 3 mois sur ITALIANO AI, je comprends enfin la différence entre essere et avere. L\'IA m\'explique mes erreurs avec une patience infinie !',
-    avatar: 'MD',
-    stars: 5,
-  },
-  {
-    name: 'Thomas Leclair',
-    level: 'Niveau A2',
-    text: 'La reconnaissance vocale est impressionnante. Mon accent s\'est nettement amélioré et je peux maintenant commander un espresso sans hésiter.',
-    avatar: 'TL',
-    stars: 5,
-  },
-  {
-    name: 'Claire Martin',
-    level: 'Niveau B2',
-    text: 'Les flashcards Leitner sont ma routine du matin. En quelques semaines, mon vocabulaire a explosé. L\'interface est magnifique, un vrai plaisir à utiliser.',
-    avatar: 'CM',
-    stars: 5,
-  },
-];
-
 const stats = [
-  { value: '12,000+', label: 'Apprenants actifs' },
-  { value: '6 modules', label: 'Entièrement gratuits' },
-  { value: '98%', label: 'Taux de satisfaction' },
-  { value: 'A1–C2', label: 'Tous niveaux CECRL' },
+  { value: '6 niveaux', label: 'Parcours CECRL' },
+  { value: '11 espaces', label: 'Pour pratiquer' },
+  { value: 'Quiz & SRS', label: 'Réviser et mémoriser' },
+  { value: 'A1–C2', label: 'Du débutant à avancé' },
 ];
 
 export const LandingPage: React.FC = () => {
@@ -114,17 +89,16 @@ export const LandingPage: React.FC = () => {
 
       {/* ── NAVBAR ── */}
       <header className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? 'bg-white/95 backdrop-blur-md shadow-sm border-b border-[#EAE4DA]' : 'bg-transparent'}`}>
-        <div className="max-w-7xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-10 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#C04A33] flex items-center justify-center shadow-sm">
               <Globe size={16} className="text-white" />
             </div>
-            <span className="font-serif text-xl font-bold text-[#1F1A17] tracking-tight">ITALIANO AI</span>
+            <span className="font-serif text-lg sm:text-xl font-bold text-[#1F1A17] tracking-tight">ITALIANO AI</span>
           </div>
 
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#68605A]">
             <a href="#features" className="hover:text-[#C04A33] transition-colors">Fonctionnalités</a>
-            <a href="#testimonials" className="hover:text-[#C04A33] transition-colors">Témoignages</a>
             <a href="#pricing" className="hover:text-[#C04A33] transition-colors">Tarifs</a>
           </nav>
 
@@ -137,7 +111,7 @@ export const LandingPage: React.FC = () => {
             </button>
             <button
               onClick={() => setAuthState('login')}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#C04A33] hover:bg-[#AA3E29] text-white font-semibold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
+              className="flex shrink-0 items-center gap-1.5 px-3 py-2.5 sm:gap-2 sm:px-5 rounded-xl bg-[#C04A33] hover:bg-[#AA3E29] text-white font-semibold text-sm shadow-sm transition-all hover:scale-105 active:scale-95"
             >
               <span>Commencer</span>
               <ArrowRight size={15} />
@@ -147,7 +121,7 @@ export const LandingPage: React.FC = () => {
       </header>
 
       {/* ── HERO ── */}
-      <section className="pt-32 pb-24 px-6 sm:px-10 relative overflow-hidden">
+      <section className="pt-28 pb-16 sm:pt-32 sm:pb-24 px-4 sm:px-10 relative overflow-hidden">
         {/* Background decoration */}
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute top-20 right-1/4 w-96 h-96 rounded-full bg-[#C04A33]/5 blur-3xl" />
@@ -165,7 +139,7 @@ export const LandingPage: React.FC = () => {
               <span>Propulsé par l'Intelligence Artificielle</span>
             </div>
 
-            <h1 className="font-serif text-5xl sm:text-6xl lg:text-7xl font-bold text-[#1F1A17] leading-tight mb-6">
+            <h1 className="font-serif text-4xl sm:text-6xl lg:text-7xl font-bold text-[#1F1A17] leading-tight mb-6">
               Apprenez l'italien<br />
               <span className="text-[#C04A33] relative">
                 intelligemment
@@ -344,12 +318,12 @@ export const LandingPage: React.FC = () => {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
             >
-              <span className="text-xs font-semibold text-[#C04A33] uppercase tracking-widest">6 modules complets</span>
+              <span className="text-xs font-semibold text-[#C04A33] uppercase tracking-widest">Apprentissage de A1 à C2</span>
               <h2 className="font-serif text-4xl sm:text-5xl font-bold text-[#1F1A17] mt-3 mb-4">
                 Tout pour maîtriser l'italien
               </h2>
               <p className="text-[#68605A] text-lg max-w-xl mx-auto">
-                Une suite pédagogique complète conçue avec des experts linguistiques et enrichie par l'IA.
+                Des cours et outils de pratique pour progresser à votre rythme.
               </p>
             </motion.div>
           </div>
@@ -379,53 +353,6 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ── TESTIMONIALS ── */}
-      <section id="testimonials" className="py-24 px-6 sm:px-10 bg-[#FAF7F2]">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-16">
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              <span className="text-xs font-semibold text-[#2A6F55] uppercase tracking-widest">Ils apprennent avec nous</span>
-              <h2 className="font-serif text-4xl sm:text-5xl font-bold text-[#1F1A17] mt-3 mb-4">
-                Ce qu'ils en disent
-              </h2>
-            </motion.div>
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-6">
-            {testimonials.map((t, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-                className="p-6 rounded-3xl bg-white border border-[#EAE4DA] shadow-xs space-y-4"
-              >
-                <div className="flex gap-0.5">
-                  {[...Array(t.stars)].map((_, s) => (
-                    <Star key={s} size={14} className="text-[#C04A33] fill-[#C04A33]" />
-                  ))}
-                </div>
-                <p className="text-sm text-[#4A423D] leading-relaxed italic">"{t.text}"</p>
-                <div className="flex items-center gap-3 pt-2 border-t border-[#F2ECE3]">
-                  <div className="w-9 h-9 rounded-full bg-[#FDF4ED] border border-[#F6D9CE] flex items-center justify-center text-xs font-bold text-[#C04A33]">
-                    {t.avatar}
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-[#1F1A17]">{t.name}</div>
-                    <div className="text-xs text-[#8A817A]">{t.level}</div>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ── PRICING ── */}
       <section id="pricing" className="py-24 px-6 sm:px-10">
         <div className="max-w-3xl mx-auto text-center">
@@ -436,10 +363,10 @@ export const LandingPage: React.FC = () => {
           >
             <span className="text-xs font-semibold text-[#C04A33] uppercase tracking-widest">Tarification simple</span>
             <h2 className="font-serif text-4xl sm:text-5xl font-bold text-[#1F1A17] mt-3 mb-4">
-              100% gratuit, toujours
+              Accès sans abonnement
             </h2>
             <p className="text-[#68605A] text-lg mb-12">
-              Tous les modules sont accessibles sans abonnement. Apprenez sans limite.
+              Les espaces d’apprentissage sont accessibles sans abonnement. Les fonctions IA dépendent de la configuration et du quota Gemini.
             </p>
           </motion.div>
 
@@ -455,12 +382,12 @@ export const LandingPage: React.FC = () => {
 
             <div className="font-serif text-6xl font-bold text-[#1F1A17]">
               0€
-              <span className="text-lg font-sans font-normal text-[#8A817A]"> / toujours</span>
+              <span className="text-lg font-sans font-normal text-[#8A817A]"> / sans abonnement</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-left">
               {[
-                '6 modules pédagogiques complets',
+                'Cours et parcours CECRL A1 à C2',
                 'Assistant IA tuteur personnel',
                 'Système de répétition espacée',
                 'Exercices interactifs illimités',

@@ -32,7 +32,8 @@ interface LessonPlayerProps {
 }
 
 export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, initialTab = 'course' }) => {
-  const { user, completeLesson } = useApp();
+  const { user, completeLesson, isAiEnabled } = useApp();
+  const showAi = isAiEnabled || user.role !== 'student';
   const [activeCourseTab, setActiveCourseTab] = useState<'course' | 'quiz' | 'vocabulary' | 'conjugation' | 'videos' | 'music'>(initialTab);
 
   // Multi-question Quiz state
@@ -134,30 +135,30 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, ini
   };
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-[#1F1A17] pb-16">
+    <div className="min-h-dvh bg-[#FBF9F5] text-[#1F1A17] pb-20 sm:pb-16">
       
       {/* Top Breadcrumb Bar */}
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between border-b border-[#EAE4DA]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#EAE4DA]">
         <button
           onClick={onClose}
-          className="flex items-center gap-2 text-xs font-medium text-[#7A7169] hover:text-[#1F1A17] transition-colors"
+          className="flex min-w-0 items-center gap-2 text-left text-xs font-medium text-[#7A7169] hover:text-[#1F1A17] transition-colors"
         >
-          <ArrowLeft size={16} />
-          <span>Parcours {lesson.level}</span>
-          <span>›</span>
-          <span className="text-[#1F1A17] font-semibold">{lesson.title}</span>
+          <ArrowLeft size={16} className="shrink-0" />
+          <span className="shrink-0">Parcours {lesson.level}</span>
+          <span className="shrink-0">›</span>
+          <span className="truncate text-[#1F1A17] font-semibold">{lesson.title}</span>
         </button>
 
         <button
           onClick={() => setActiveCourseTab('quiz')}
-          className="text-xs font-semibold px-4 py-2 rounded-xl bg-[#EDF6F2] text-[#2A6F55] border border-[#CDE3D8] hover:bg-[#E3EFE9] transition-colors flex items-center gap-1.5"
+          className="self-start sm:self-auto text-xs font-semibold px-4 py-2 rounded-xl bg-[#EDF6F2] text-[#2A6F55] border border-[#CDE3D8] hover:bg-[#E3EFE9] transition-colors flex items-center gap-1.5"
         >
           <Award size={15} />
           <span>Valider le QCM (+50 XP)</span>
         </button>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 pt-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         
         {/* Title and Subtitle */}
         <div className="space-y-1">
@@ -169,7 +170,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, ini
               {lesson.estimatedMinutes} min estimées
             </span>
           </div>
-          <h1 className="font-serif text-3xl sm:text-4xl text-[#1F1A17] font-normal tracking-tight">
+          <h1 className="break-words font-serif text-3xl sm:text-4xl text-[#1F1A17] font-normal tracking-tight">
             {lesson.title}
           </h1>
           <p className="text-xs sm:text-sm text-[#7A7169] font-sans">
@@ -210,7 +211,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, ini
         <div className="grid lg:grid-cols-12 gap-8 items-start">
           
           {/* Left Column (8 cols) */}
-          <div className="lg:col-span-8 space-y-8">
+          <div className={`${showAi ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-8`}>
             {activeCourseTab === 'course' && (
               <>
             {lesson.videoUrl && (
@@ -529,7 +530,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, ini
           </div>
 
           {/* Right Column (4 cols) — Integrated AI Assistant matching Screenshot 1 */}
-          <div className="lg:col-span-4 sticky top-24">
+          {showAi && <div className="lg:col-span-4 sticky top-24">
             
             <div className="bg-white rounded-3xl border border-[#EAE4DA] shadow-parla overflow-hidden flex flex-col h-[640px]">
               
@@ -622,7 +623,7 @@ export const LessonPlayer: React.FC<LessonPlayerProps> = ({ lesson, onClose, ini
 
             </div>
 
-          </div>
+          </div>}
 
         </div>
 

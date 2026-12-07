@@ -35,6 +35,36 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
+self.addEventListener('push', event => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data?.text() || '' };
+  }
+  event.waitUntil(self.registration.showNotification(payload.title || 'Parla', {
+    body: payload.body || 'Une nouveauté vous attend dans votre parcours.',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: payload.url || '/' },
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const requestedUrl = new URL(event.notification.data?.url || '/', self.location.origin);
+  const safeUrl = requestedUrl.origin === self.location.origin ? requestedUrl.href : self.location.origin;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+      const existing = clients.find(client => new URL(client.url).origin === self.location.origin);
+      if (existing) {
+        return existing.focus().then(client => client.navigate(safeUrl));
+      }
+      return self.clients.openWindow(safeUrl);
+    })
+  );
+});
+
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);

@@ -144,7 +144,13 @@ export const AiAssistantView: React.FC = () => {
     setLoading(true);
 
     try {
-      const reply = await aiService.chatInScenario(text, currentScenario.id, newHistory.length);
+      const reply = await aiService.chatInScenario(
+        text,
+        currentScenario.id,
+        newHistory.length,
+        newHistory.map(message => ({ sender: message.sender, text: message.text })),
+        user.italianLevel
+      );
       setChatMessages([...newHistory, {
         sender: 'assistant',
         text: reply.text,
@@ -161,7 +167,7 @@ export const AiAssistantView: React.FC = () => {
   const handleLoadMode6 = async () => {
     setLoading(true);
     try {
-      const list = await aiService.generateErrorRevisionQuestions();
+      const list = await aiService.generateErrorRevisionQuestions(user.italianLevel);
       setRevisionQuestions(list);
     } finally {
       setLoading(false);
