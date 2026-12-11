@@ -9,11 +9,19 @@ export interface PronunciationResult {
 
 class AudioService {
   private currentUtterance: SpeechSynthesisUtterance | null = null;
+  private currentCompletion: (() => void) | null = null;
+  private voices: SpeechSynthesisVoice[] = [];
   private isSupportedTTS: boolean = typeof window !== 'undefined' && 'speechSynthesis' in window;
   private recognitionInstance: any = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
+      if (this.isSupportedTTS) {
+        this.voices = window.speechSynthesis.getVoices();
+        window.speechSynthesis.addEventListener('voiceschanged', () => {
+          this.voices = window.speechSynthesis.getVoices();
+        });
+      }
       const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRec) {
         this.recognitionInstance = new SpeechRec();
@@ -27,49 +35,81 @@ class AudioService {
   /**
    * Prononce un texte italien avec synthèse vocale naturelle
    */
-  public speak(text: string, rate: number = 1.0, onEnd?: () => void, onBoundary?: (charIndex: number) => void): void {
+  public speak(
+    text: string,
+    rate: number = 1.0,
+    onEnd?: () => void,
+    onBoundary?: (charIndex: number) => void,
+    onStart?: () => void
+  ): void {
     if (!this.isSupportedTTS) {
       console.warn("La synthèse vocale n'est pas supportée sur ce navigateur.");
       if (onEnd) onEnd();
       return;
     }
 
-    this.stopSpeaking();
+    if (!text.trim()) {
+      onEnd?.();
+      return;
+    }
+
+    if (this.currentUtterance) {
+      this.stopSpeaking();
+    }
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'it-IT';
-    utterance.rate = rate; // 0.75, 1.0, 1.25
+    utterance.rate = rate;
     utterance.pitch = 1.0;
 
-    // Tente de sélectionner une voix italienne naturelle si disponible
-    const voices = window.speechSynthesis.getVoices();
-    const italianVoice = voices.find(v => v.lang.startsWith('it') || v.lang.includes('IT'));
+    const availableVoices = window.speechSynthesis.getVoices();
+    if (availableVoices.length) this.voices = availableVoices;
+    const italianVoice = this.voices.find(voice => voice.lang.toLowerCase().startsWith('it'));
     if (italianVoice) {
       utterance.voice = italianVoice;
     }
 
+    let completed = false;
+    const complete = () => {
+      if (completed) return;
+      completed = true;
+      if (this.currentUtterance === utterance) {
+        this.currentUtterance = null;
+        this.currentCompletion = null;
+      }
+      onEnd?.();
+    };
+
+    utterance.onstart = () => {
+      if (this.currentUtterance === utterance) onStart?.();
+    };
+
     utterance.onend = () => {
-      this.currentUtterance = null;
-      if (onEnd) onEnd();
+      complete();
     };
 
     utterance.onboundary = event => onBoundary?.(event.charIndex);
 
-    utterance.onerror = (e) => {
-      console.error("Erreur de synthèse vocale:", e);
-      this.currentUtterance = null;
-      if (onEnd) onEnd();
+    utterance.onerror = event => {
+      if (event.error !== 'canceled' && event.error !== 'interrupted') {
+        console.error('Erreur de synthèse vocale:', event.error);
+      }
+      complete();
     };
 
     this.currentUtterance = utterance;
+    this.currentCompletion = complete;
+    // Keep speak() synchronous so mobile browsers receive it in the user-gesture task.
     window.speechSynthesis.speak(utterance);
   }
 
   public stopSpeaking(): void {
-    if (this.isSupportedTTS) {
-      window.speechSynthesis.cancel();
-      this.currentUtterance = null;
-    }
+    if (!this.isSupportedTTS || !this.currentUtterance) return;
+    const complete = this.currentCompletion;
+    this.currentUtterance = null;
+    this.currentCompletion = null;
+    window.speechSynthesis.cancel();
+    complete?.();
   }
 
   public isSpeaking(): boolean {
